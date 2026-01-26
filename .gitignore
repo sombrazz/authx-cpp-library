@@ -1,0 +1,12 @@
+# executáveis
+*.exe
+*.out
+*.o
+
+# pastas de build
+x64/
+bin/
+
+# arquivos do VS / CLion / etc
+.vs/
+.idea/

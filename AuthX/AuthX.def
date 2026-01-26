@@ -1,0 +1,10 @@
+LIBRARY AuthX
+EXPORTS
+    ??0AuthXClientMaxProtection@AuthX@@QEAA@AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z
+    ??1AuthXClientMaxProtection@AuthX@@QEAA@XZ
+    ?validateLicense@AuthXClientMaxProtection@AuthX@@QEAA_NAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z
+    ?getLastResponse@AuthXClientMaxProtection@AuthX@@QEBA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ
+    ?getHWID@AuthXClientMaxProtection@AuthX@@QEBA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ
+
+
+
