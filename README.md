@@ -1,341 +1,77 @@
-# 🛡️ Como Ativar/Desativar Proteções no Exemplo
+![AuthX C++ — Cliente de licenças para Windows](docs/media/banner.svg)
 
-Este guia mostra **exatamente** como modificar o `main.cpp` para escolher as proteções.
+**Como uma aplicação Windows confirma que uma licença ainda é válida neste computador?**
 
----
+O cliente AuthX envia a chave da aplicação, a licença e o identificador do dispositivo ao [servidor AuthX](https://github.com/sombrazz/authx). A aplicação recebe um resultado booleano e pode consultar a última resposta para distinguir uma licença recusada de uma falha de comunicação.
 
-## 📍 Onde Modificar
+[Fluxo de validação](#fluxo-de-validação) · [Interface pública](#interface-pública) · [Integração](#integração) · [Projeto](#estrutura-do-projeto)
 
-Abra o arquivo: `Keyauth CPP Example/main.cpp`
+## Fluxo de validação
 
-Vá até a função `authenticate()` (linha ~258-285)
+Na primeira ativação, o servidor associa a licença ao dispositivo. Em consultas posteriores, ele verifica o vínculo, o prazo e o estado da licença. O painel administrativo fica no servidor. A aplicação Windows só precisa solicitar a validação.
 
----
+![Uma solicitação de validação e duas respostas possíveis, conforme o dispositivo](docs/media/protocol.svg)
 
-## 🎯 OPÇÃO 1: Proteção MÁXIMA (Padrão - Recomendado)
+O diagrama mostra duas respostas alternativas observadas na API local. Uma licença ativa no dispositivo vinculado recebeu HTTP 200. A mesma licença apresentada por outro dispositivo recebeu HTTP 403.
 
-**USE ISTO EM PRODUÇÃO!**
+## Interface pública
 
-```cpp
-bool authenticate() {
-    AntiDebug::KillIfDebugger();
+O arquivo [AuthXPublic.hpp](AuthX/AuthXPublic.hpp) declara a classe `AuthX::AuthXClientMaxProtection`. A aplicação pode incluir esse cabeçalho sem importar os detalhes internos da implementação.
 
-    try {
-        // SEM configuração = proteção máxima
-        AuthX::AuthXClientMaxProtection client(
-            APP_KEY_ENC.decrypt(),
-            SERVER_URL_ENC.decrypt()
-        );
-        
-        // resto do código...
-```
+| Método | Retorno | Finalidade |
+| --- | --- | --- |
+| `validateLicense(license)` | `bool` | Envia a consulta e informa se o cliente confirmou a validação. |
+| `getLastResponse()` | `std::string` | Retorna a última resposta disponível para diagnóstico. |
+| `getHWID()` | `std::string` | Retorna o identificador de dispositivo usado pelo cliente. |
 
-**O que está ativo:**
-- ✅ Anti-Debug
-- ✅ Verificação de Integridade (500ms)
-- ✅ Criptografia de Memória
+## Integração
 
----
+### 01 / Preparar o servidor
 
-## 🔧 OPÇÃO 2: SEM Proteções (Para Debug)
+Inicie o [AuthX em ambiente local](https://github.com/sombrazz/authx#execução-local). Cadastre uma aplicação e gere uma licença de teste. A chave da aplicação identifica o produto. A licença identifica a autorização concedida ao usuário.
 
-**USE ISTO PARA DEBUGAR COM x64dbg, Visual Studio, etc**
+### 02 / Conferir o projeto Windows
 
-```cpp
-bool authenticate() {
-    AntiDebug::KillIfDebugger();  // ⚠️ Comente esta linha também!
+O [projeto da biblioteca](AuthX/AuthX.vcxproj) define uma biblioteca estática em C++20 com o conjunto de ferramentas MSVC v143. A solução inclui configurações Win32 e x64. O transporte HTTP usa WinHTTP.
 
-    try {
-        // Desabilitar TODAS as proteções
-        ´r
-        
-        AuthX::AuthXClientMaxProtection client(
-            APP_KEY_ENC.decrypt(),
-            SERVER_URL_ENC.decrypt(),
-            config  // ← Passar a config aqui
-        );
-        
-        // resto do código...
-```
+Abra [AuthX.sln](AuthX.sln) no Visual Studio com as ferramentas de desenvolvimento para desktop em C++. Confira os caminhos de inclusão, pois o projeto contém referências absolutas do ambiente original. A arquitetura escolhida para a biblioteca deve coincidir com a da aplicação.
 
-**⚠️ IMPORTANTE:** Comente também a linha `AntiDebug::KillIfDebugger();` no início da função!
+### 03 / Consultar uma licença
+
+Informe a **URL completa** de validação. A implementação usa o caminho recebido no construtor. Somente o endereço do servidor não identifica a rota.
 
 ```cpp
-bool authenticate() {
-    // AntiDebug::KillIfDebugger();  // ← Comentado para debug
-```
+#include "AuthXPublic.hpp"
 
-**O que está ativo:**
-- ❌ Anti-Debug
-- ❌ Verificação de Integridade
-- ❌ Criptografia de Memória
-
----
-
-## 🔒 OPÇÃO 3: Proteção MÍNIMA
-
-**USE ISTO para debugar MAS manter dados protegidos**
-
-```cpp
-bool authenticate() {
-    // AntiDebug::KillIfDebugger();  // ← Comentar para permitir debugger
-
-    try {
-        // Apenas criptografia de memória
-        AuthX::ProtectionConfig config = AuthX::ProtectionConfig::MinimalProtection();
-        
-        AuthX::AuthXClientMaxProtection client(
-            APP_KEY_ENC.decrypt(),
-            SERVER_URL_ENC.decrypt(),
-            config
-        );
-        
-        // resto do código...
-```
-
-**O que está ativo:**
-- ❌ Anti-Debug
-- ❌ Verificação de Integridade
-- ✅ Criptografia de Memória
-
----
-
-## ⚙️ OPÇÃO 4: Personalizado (Escolha o que quer)
-
-**Exemplo: Desabilitar apenas Anti-Debug**
-
-```cpp
-bool authenticate() {
-    // AntiDebug::KillIfDebugger();  // ← Comentar
-
-    try {
-        AuthX::ProtectionConfig config;
-        config.enableAntiDebug = false;        // ← Desabilitar anti-debug
-        config.enableIntegrityCheck = true;    // ← Manter integridade
-        config.enableMemoryEncryption = true;  // ← Manter criptografia
-        
-        AuthX::AuthXClientMaxProtection client(
-            APP_KEY_ENC.decrypt(),
-            SERVER_URL_ENC.decrypt(),
-            config
-        );
-        
-        // resto do código...
-```
-
-**O que está ativo:**
-- ❌ Anti-Debug (desabilitado)
-- ✅ Verificação de Integridade
-- ✅ Criptografia de Memória
-
----
-
-**Exemplo: Mudar intervalo de verificação de integridade**
-
-```cpp
-bool authenticate() {
-    AntiDebug::KillIfDebugger();
-
-    try {
-        AuthX::ProtectionConfig config;
-        config.integrityCheckInterval = 1000;  // ← 1 segundo (padrão é 500ms)
-        
-        AuthX::AuthXClientMaxProtection client(
-            APP_KEY_ENC.decrypt(),
-            SERVER_URL_ENC.decrypt(),
-            config
-        );
-        
-        // resto do código...
-```
-
-**O que mudou:**
-- ✅ Anti-Debug
-- ✅ Verificação de Integridade (agora a cada 1000ms em vez de 500ms)
-- ✅ Criptografia de Memória
-
----
-
-## 🔄 OPÇÃO 5: Automático (Debug/Release)
-
-**Proteção automática baseada no tipo de build**
-
-```cpp
-bool authenticate() {
-    #ifndef _DEBUG
-        AntiDebug::KillIfDebugger();  // Só no Release
-    #endif
-
-    try {
-        #ifdef _DEBUG
-            // Build DEBUG = sem proteções
-            AuthX::ProtectionConfig config = AuthX::ProtectionConfig::NoProtection();
-        #else
-            // Build RELEASE = proteção máxima
-            AuthX::ProtectionConfig config;
-        #endif
-        
-        AuthX::AuthXClientMaxProtection client(
-            APP_KEY_ENC.decrypt(),
-            SERVER_URL_ENC.decrypt(),
-            config
-        );
-        
-        // resto do código...
-```
-
-**Vantagem:** Muda automaticamente quando você compila em Debug ou Release!
-
----
-
-## 📋 Tabela de Referência Rápida
-
-| Situação | Código |
-|----------|--------|
-| **Produção** | Não passar config (usa padrão) |
-| **Debug com x64dbg** | `config = ProtectionConfig::NoProtection()` |
-| **Debug mas proteger memória** | `config = ProtectionConfig::MinimalProtection()` |
-| **Sem anti-debug** | `config.enableAntiDebug = false` |
-| **Sem integridade** | `config.enableIntegrityCheck = false` |
-| **Verificação mais lenta** | `config.integrityCheckInterval = 1000` |
-
----
-
-## ⚠️ Pontos de Atenção
-
-### 1. **Comentar AntiDebug::KillIfDebugger()**
-
-Se você desabilitar `enableAntiDebug` no config, **TAMBÉM precisa comentar** as chamadas manuais:
-
-```cpp
-bool authenticate() {
-    // AntiDebug::KillIfDebugger();  // ← COMENTAR ESTA LINHA
-    
-    try {
-        AuthX::ProtectionConfig config = AuthX::ProtectionConfig::NoProtection();
-```
-
-E no `main()` também:
-
-```cpp
-int main() {
-    // AntiDebug::KillIfDebugger();  // ← COMENTAR ESTA LINHA (linha ~326)
-```
-
-### 2. **Sempre testar antes de Release**
-
-Antes de lançar seu programa:
-1. Compile em **Release**
-2. Use **proteção máxima**
-3. Teste se funciona corretamente
-
-### 3. **Não commitar versão sem proteção**
-
-Se usar Git, certifique-se de que a versão commitada usa proteção máxima!
-
----
-
-## 💡 Exemplo Completo
-
-Aqui está um exemplo completo da função `authenticate()` com **proteção máxima**:
-
-```cpp
-bool authenticate() {
-    AntiDebug::KillIfDebugger();
-
-    try {
-        // Proteção máxima (não precisa de config)
-        AuthX::AuthXClientMaxProtection client(
-            APP_KEY_ENC.decrypt(),
-            SERVER_URL_ENC.decrypt()
-        );
-
-        std::string license = loadLicense();
-
-        if (!license.empty()) {
-            log(skCrypt("Validating saved license...").decrypt());
-
-            if (client.validateLicense(license)) {
-                log(skCrypt("License valid!").decrypt());
-                return true;
-            }
-            else {
-                log_error(skCrypt("License invalid or expired").decrypt());
-                deleteLicense();
-            }
-        }
-
-        log(skCrypt("Enter license key: ").decrypt());
-
-        HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
-        SetConsoleTextAttribute(hConsole, FOREGROUND_RED | FOREGROUND_INTENSITY);
-        std::cout << "\n╭──(authx@license)——[~/key] \n╰─────$ ";
-
-        std::cin.clear();
-        std::cin.sync();
-
-        std::getline(std::cin, license);
-
-        if (license.empty()) {
-            log_error(skCrypt("License cannot be empty").decrypt());
-            return false;
-        }
-
-        log(skCrypt("Validating...").decrypt());
-
-        if (client.validateLicense(license)) {
-            log(skCrypt("License valid!").decrypt());
-
-            if (saveLicense(license)) {
-                log(skCrypt("License saved").decrypt());
-            }
-
-            return true;
-        }
-        else {
-            log_error(skCrypt("Invalid license").decrypt());
-            return false;
-        }
-
-    }
-    catch (const std::exception& e) {
-        log_error(std::string(skCrypt("Error: ").decrypt()) + e.what());
-        return false;
-    }
+bool validarLicenca(const std::string& appKey, const std::string& licenca) {
+    AuthX::AuthXClientMaxProtection cliente(
+        appKey,
+        "http://127.0.0.1:3000/api/v1/license/validate"
+    );
+    return cliente.validateLicense(licenca);
 }
 ```
 
----
+O exemplo pressupõe um servidor local na porta 3000 e uma aplicação vinculada à biblioteca. O cliente monta o corpo JSON com `app_key`, `license` e `hwid`. Use dados de teste e evite registrar chaves ou identificadores completos nos logs.
 
-## 🚀 Como Compilar
+### 04 / Interpretar o resultado
 
-Depois de fazer suas modificações, compile normalmente:
+| Situação | O que conferir |
+| --- | --- |
+| Primeira ativação | Confirme o vínculo no painel antes de repetir o teste. |
+| Troca de computador | Verifique com o administrador se o vínculo anterior ainda está ativo. |
+| Licença recusada | Consulte o prazo, a pausa e o bloqueio no servidor. |
+| Ausência de resposta | Confira a disponibilidade do servidor, a porta e o caminho da API. |
 
-```powershell
-# No Visual Studio
-F7 (ou Build > Build Solution)
+O retorno `false` indica que o cliente não confirmou a licença. Esse valor, sozinho, não informa a causa.
 
-# Ou via linha de comando
-msbuild example.sln /p:Configuration=Release
-```
+## Estrutura do projeto
 
----
+| Arquivo | Papel |
+| --- | --- |
+| [AuthX.sln](AuthX.sln) | Solução com a biblioteca e o projeto de exemplo. |
+| [AuthX/AuthXPublic.hpp](AuthX/AuthXPublic.hpp) | Contrato público para aplicações consumidoras. |
+| [AuthX/AuthX.cpp](AuthX/AuthX.cpp) | Implementação do cliente e comunicação HTTP. |
+| [Keyauth CPP Example/main.cpp](Keyauth%20CPP%20Example/main.cpp) | Aplicação de referência incluída no repositório. |
 
-## 🆘 Problemas Comuns
-
-### Problema: "Programa fecha sozinho ao debugar"
-**Solução:** Use `NoProtection()` ou desabilite `enableAntiDebug`
-
-### Problema: "Verificação de integridade dando falso positivo"
-**Solução:** Aumente `integrityCheckInterval` ou desabilite temporariamente
-
-### Problema: "Quero usar debugger mas manter proteções"
-**Solução:** Use configuração personalizada desabilitando apenas anti-debug:
-```cpp
-config.enableAntiDebug = false;
-```
-
----
-
-**✅ Pronto! Agora você sabe como configurar todas as proteções!**
-
+Para emitir, prorrogar ou revogar licenças, consulte a [referência da API do servidor](https://github.com/sombrazz/authx#referência-da-api).
